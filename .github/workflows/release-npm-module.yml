@@ -1,9 +1,9 @@
 name: Release npm module
 
 # Reusable PUBLISH pipeline for data-only Filament module repos (spec-artifacts-*,
-# spec-objects-*). Those packages ship a manifest + schemas + skeletons with no
-# build or test toolchain, so this is a publish-only reusable — unlike the sibling
-# release.yml, which runs the full TS test/lint/audit gate first.
+# spec-objects-*). Most packages need only publish setup. Callers that declare
+# @agent-ix/semantic-module-tools also install their npm dependencies and Rust
+# toolchain so its prepack/postpack commands can stage and clean the payload.
 #
 # Publishing is tokenless via OIDC Trusted Publishing. Callers must name their
 # workflow file release-npm.yml, since that filename is what npm Trusted
@@ -11,8 +11,8 @@ name: Release npm module
 #
 # Version comes from the tag (or the caller's explicit input); these packages
 # carry "version": "0.0.0-managed" in package.json and are never hand-bumped.
-# The caller repo's own `prepack` (scripts/stage-npm.mjs) flattens the module
-# payload to the tarball root during publish.
+# The caller repo's own `prepack` flattens the module payload to the tarball
+# root during publish.
 
 on:
   workflow_call:
@@ -41,6 +41,27 @@ jobs:
           # Deliberately no registry-url: setup-node would write an .npmrc
           # containing _authToken=${NODE_AUTH_TOKEN}, and that token line makes
           # npm authenticate by token instead of performing the OIDC exchange.
+
+      # Keep data-only callers on the existing publish-only path. The shared
+      # semantic-module-tools helper is a devDependency and its launcher needs
+      # both node_modules and Rust 1.98.1 during npm pack's prepack/postpack.
+      - name: Detect shared semantic module staging helper
+        id: staging-helper
+        shell: bash
+        run: |
+          if node -e "const p=require('./package.json'); const deps={...p.dependencies,...p.devDependencies}; process.exit(deps['@agent-ix/semantic-module-tools'] ? 0 : 1)"; then
+            echo "required=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "required=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install module npm dependencies
+        if: steps.staging-helper.outputs.required == 'true'
+        run: npm ci
+
+      - name: Install Rust 1.98.1 for shared module staging
+        if: steps.staging-helper.outputs.required == 'true'
+        uses: dtolnay/rust-toolchain@1.98.1
 
       # setup-node ships npm 10.x, which cannot do Trusted Publishing at all.
       - name: Upgrade npm for Trusted Publishing
