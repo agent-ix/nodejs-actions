@@ -61,7 +61,7 @@ jobs:
 
       - name: Install Rust 1.98.1 for shared module staging
         if: steps.staging-helper.outputs.required == 'true'
-        uses: dtolnay/rust-toolchain@1.98.1
+        uses: dtolnay/rust-toolchain@7b25afce168f9439cf99dd4cfba0408820bf4d63 # v1.98.1
 
       # setup-node ships npm 10.x, which cannot do Trusted Publishing at all.
       - name: Upgrade npm for Trusted Publishing
