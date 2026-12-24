@@ -30,6 +30,7 @@ runs:
         quoin module ensure-defaults
 
     - name: Record evidence
+      id: record
       shell: bash
       env:
         SUITE: ${{ inputs.suite }}
@@ -39,7 +40,10 @@ runs:
         version=$(node -p "require(process.env.RUNNER + '/package.json').version")
         quoin evidence record --suite "$SUITE" --tool "$RUNNER $version" --adapter junit --results "$RESULTS"
 
+    # `quoin evidence record` exits 1 on unmatched or missing trace ids after
+    # writing the run, so upload also when the record step failed.
     - uses: actions/upload-artifact@v4
+      if: ${{ !cancelled() && steps.record.outcome != 'skipped' }}
       with:
         name: evidence-${{ inputs.suite }}
         path: spec/evidence/
