@@ -23,6 +23,12 @@ on:
         required: false
         type: string
         default: "https://npm.pkg.github.com"
+      install_npm_registry:
+        # Registry to install @agent-ix dependencies from, without a token, when
+        # they are not on the publish registry (npm_registry).
+        required: false
+        type: string
+        default: ""
       trusted_publish:
         # Opt-in: publish to public npm via OIDC Trusted Publishing (tokenless).
         # When true, the publish job uses the GitHub OIDC id-token instead of
@@ -66,8 +72,8 @@ jobs:
           cache: pnpm
       - uses: agent-ix/nodejs-actions/setup-npmrc@main
         with:
-          npm_registry: ${{ inputs.npm_registry }}
-          npm_registry_token: ${{ secrets.NPM_TOKEN != '' && secrets.NPM_TOKEN || secrets.NPM_REGISTRY_TOKEN }}
+          npm_registry: ${{ inputs.install_npm_registry || inputs.npm_registry }}
+          npm_registry_token: ${{ inputs.install_npm_registry == '' && (secrets.NPM_TOKEN != '' && secrets.NPM_TOKEN || secrets.NPM_REGISTRY_TOKEN) || '' }}
       - run: make install
       - run: make test
 
@@ -82,8 +88,8 @@ jobs:
           cache: pnpm
       - uses: agent-ix/nodejs-actions/setup-npmrc@main
         with:
-          npm_registry: ${{ inputs.npm_registry }}
-          npm_registry_token: ${{ secrets.NPM_TOKEN != '' && secrets.NPM_TOKEN || secrets.NPM_REGISTRY_TOKEN }}
+          npm_registry: ${{ inputs.install_npm_registry || inputs.npm_registry }}
+          npm_registry_token: ${{ inputs.install_npm_registry == '' && (secrets.NPM_TOKEN != '' && secrets.NPM_TOKEN || secrets.NPM_REGISTRY_TOKEN) || '' }}
       - run: make install
       - run: make lint
 
@@ -98,8 +104,8 @@ jobs:
           cache: pnpm
       - uses: agent-ix/nodejs-actions/setup-npmrc@main
         with:
-          npm_registry: ${{ inputs.npm_registry }}
-          npm_registry_token: ${{ secrets.NPM_TOKEN != '' && secrets.NPM_TOKEN || secrets.NPM_REGISTRY_TOKEN }}
+          npm_registry: ${{ inputs.install_npm_registry || inputs.npm_registry }}
+          npm_registry_token: ${{ inputs.install_npm_registry == '' && (secrets.NPM_TOKEN != '' && secrets.NPM_TOKEN || secrets.NPM_REGISTRY_TOKEN) || '' }}
       - run: make install
       - name: pnpm audit (production deps, high+)
         run: pnpm audit --audit-level=high --prod
@@ -122,8 +128,8 @@ jobs:
           cache: pnpm
       - uses: agent-ix/nodejs-actions/setup-npmrc@main
         with:
-          npm_registry: ${{ inputs.npm_registry }}
-          npm_registry_token: ${{ secrets.NPM_TOKEN != '' && secrets.NPM_TOKEN || secrets.NPM_REGISTRY_TOKEN }}
+          npm_registry: ${{ inputs.install_npm_registry || inputs.npm_registry }}
+          npm_registry_token: ${{ inputs.install_npm_registry == '' && (secrets.NPM_TOKEN != '' && secrets.NPM_TOKEN || secrets.NPM_REGISTRY_TOKEN) || '' }}
 
       # Trusted Publishing (OIDC) needs npm >= 11.5.1.
       - name: Upgrade npm for Trusted Publishing
@@ -132,6 +138,13 @@ jobs:
 
       - run: make install
       - run: make build
+
+      # Publishing goes to npm_registry, whatever the install used.
+      - uses: agent-ix/nodejs-actions/setup-npmrc@main
+        if: ${{ inputs.install_npm_registry != '' }}
+        with:
+          npm_registry: ${{ inputs.npm_registry }}
+          npm_registry_token: ${{ secrets.NPM_TOKEN != '' && secrets.NPM_TOKEN || secrets.NPM_REGISTRY_TOKEN }}
 
       - name: Resolve base version
         id: base

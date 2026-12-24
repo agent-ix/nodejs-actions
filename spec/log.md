@@ -7,6 +7,10 @@ description: "Chronological log of structural changes to this bundle."
 
 ## History
 
+* **2026-12-24** — Added [FR-002](./functional/FR-002-evidence-recording.md):
+  the `evidence-record` action, the `evidence_suite` input of `build-test.yml`
+  and the `install_npm_registry` input of `release.yml`.
+
 * **2026-09-23** — Added [FR-001](./functional/FR-001-publish-native-npm-action.md)
   and the `publish-native-npm/` composite action: publishes a prebuilt native
   (Rust) CLI to public npmjs as a launcher package plus per-platform binary

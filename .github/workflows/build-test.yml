@@ -36,6 +36,16 @@ on:
         required: false
         type: string
         default: "ghcr.io"
+      evidence_suite:
+        # Suite id from spec/evidence/suites.md. When set, the test job records
+        # the traced JUnit file that `make test` wrote, also after failed tests.
+        required: false
+        type: string
+        default: ""
+      evidence_results:
+        required: false
+        type: string
+        default: "junit.xml"
     secrets:
       NPM_REGISTRY_TOKEN:
         # Used by setup-npmrc so installs can read private @agent-ix deps.
@@ -62,6 +72,11 @@ jobs:
           npm_registry_token: ${{ secrets.NPM_TOKEN != '' && secrets.NPM_TOKEN || secrets.NPM_REGISTRY_TOKEN }}
       - run: make install
       - run: make test
+      - uses: agent-ix/nodejs-actions/evidence-record@main
+        if: ${{ !cancelled() && inputs.evidence_suite != '' }}
+        with:
+          suite: ${{ inputs.evidence_suite }}
+          results: ${{ inputs.evidence_results }}
 
   lint:
     runs-on: ubuntu-latest

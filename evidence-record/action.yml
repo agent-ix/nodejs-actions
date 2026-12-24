@@ -1,0 +1,49 @@
+name: "Record test evidence"
+description: "Records a traced JUnit file with `quoin evidence record` and uploads the evidence store"
+
+inputs:
+  suite:
+    description: "Suite id from spec/evidence/suites.md"
+    required: true
+  results:
+    description: "Traced JUnit file the test run wrote"
+    required: false
+    default: "junit.xml"
+  runner:
+    description: "Test runner package; its installed version is recorded"
+    required: false
+    default: "vitest"
+  quoin_version:
+    description: "Version of @agent-ix/quoin to install"
+    required: false
+    default: "0.53.0"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install quoin
+      shell: bash
+      env:
+        QUOIN_VERSION: ${{ inputs.quoin_version }}
+      run: |
+        npm install -g --@agent-ix:registry=https://registry.npmjs.org/ "@agent-ix/quoin@$QUOIN_VERSION"
+        quoin module ensure-defaults
+
+    - name: Record evidence
+      id: record
+      shell: bash
+      env:
+        SUITE: ${{ inputs.suite }}
+        RESULTS: ${{ inputs.results }}
+        RUNNER: ${{ inputs.runner }}
+      run: |
+        version=$(node -p "require(process.env.RUNNER + '/package.json').version")
+        quoin evidence record --suite "$SUITE" --tool "$RUNNER $version" --adapter junit --results "$RESULTS"
+
+    # `quoin evidence record` exits 1 on unmatched or missing trace ids after
+    # writing the run, so upload also when the record step failed.
+    - uses: actions/upload-artifact@v4
+      if: ${{ !cancelled() && steps.record.outcome != 'skipped' }}
+      with:
+        name: evidence-${{ inputs.suite }}
+        path: spec/evidence/
