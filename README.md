@@ -36,6 +36,14 @@ shared pnpm store cache. No Docker image is built.
 |---|---|---|
 | `node_version` | No | `20` |
 | `npm_registry` | No | `https://npm.pkg.github.com` |
+| `evidence_suite` | No | `""` (nothing recorded) |
+| `evidence_results` | No | `junit.xml` |
+
+With `evidence_suite` set, the `test` job runs the `evidence-record` action after
+`make test`, also when tests failed.
+
+`release.yml` takes `install_npm_registry`, a registry to install from without a
+token when the `@agent-ix` dependencies are not on the publish registry.
 
 **Secrets:**
 
@@ -103,6 +111,13 @@ jobs:
 ---
 
 ## Composite actions
+
+### `evidence-record`
+Installs `quoin`, runs `quoin evidence record --adapter junit` on a traced JUnit
+file and uploads `spec/evidence/` as an artifact.
+
+Inputs: `suite` (required), `results` (default `junit.xml`), `runner` (default
+`vitest`), `quoin_version`.
 
 ### `setup-npmrc`
 Writes a CI `.npmrc` scoping `@agent-ix` at the configured registry with
