@@ -110,6 +110,33 @@ jobs:
 
 ---
 
+## `release-native-declarations.yml` — module native packages
+
+Builds and checks the Rust, TypeScript and Python declaration packages of one
+Filament module release and uploads `dist/native/` as a workflow artifact. It
+publishes nothing and takes no secrets.
+
+The caller's Makefile provides two targets:
+
+| Target | Variable | Does |
+|---|---|---|
+| `native-setup` | `FCD_REV` | Installs the compiler from `filament-core-data` at that commit |
+| `native-check` | `RELEASE_VERSION` | Fetches the published npm archive, builds `dist/native/` and verifies it |
+
+The call must run on the commit that release was published from.
+
+**Inputs** (all required):
+
+| Name | Value |
+|---|---|
+| `version` | Module release version, `X.Y.Z` |
+| `fcd_revision` | Full `filament-core-data` commit SHA |
+| `node_version` | Node version that revision requires |
+| `pnpm_version` | pnpm version that revision requires |
+| `poetry_version` | Poetry version for the compiler's Python environment |
+
+---
+
 ## Composite actions
 
 ### `evidence-record`

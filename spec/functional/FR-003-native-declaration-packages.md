@@ -13,18 +13,26 @@ relationships:
 ## Description
 
 The reusable workflow `release-native-declarations.yml` SHALL run only when
-another workflow calls it. It SHALL take the module release version
-(`version`), the `filament-core-data` revision (`fcd_revision`) and the Node,
-pnpm and Poetry versions as required inputs.
+another workflow calls it.
 
-The workflow SHALL refuse a `version` that is not `X.Y.Z` and an `fcd_revision`
-that is not a full commit SHA. In the caller's checkout it SHALL run
-`make native-setup FCD_REV=<fcd_revision>` and then
-`make native-check RELEASE_VERSION=<version>`, and SHALL upload `dist/native/`
-as a workflow artifact. A missing bundle SHALL fail the job.
+The workflow SHALL require the module release version (`version`), the
+`filament-core-data` revision (`fcd_revision`) and the Node, pnpm and Poetry
+versions as inputs.
 
-The workflow SHALL NOT publish a package or write to a registry, SHALL take no
-secrets, and SHALL ask for read access only.
+The workflow SHALL refuse a `version` that is not `X.Y.Z`.
+
+The workflow SHALL refuse an `fcd_revision` that is not a full commit SHA.
+
+The workflow SHALL run `make native-setup FCD_REV=<fcd_revision>` and then
+`make native-check RELEASE_VERSION=<version>` in the caller's checkout.
+
+The workflow SHALL upload `dist/native/` as a workflow artifact.
+
+If the bundle is missing, then the workflow SHALL fail the job.
+
+The workflow SHALL NOT publish a package or write to a registry.
+
+The workflow SHALL ask for read access only and declare no secrets.
 
 The calling module owns the two make targets: `native-setup` installs the
 compiler at `FCD_REV`, and `native-check` fetches the published npm archive of

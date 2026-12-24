@@ -1,0 +1,88 @@
+name: Release native module declarations
+
+# Reusable workflow for Filament module repos: builds and checks the Rust,
+# TypeScript and Python declaration packages of one module release and keeps
+# them as a workflow artifact. It publishes nothing and takes no secrets.
+#
+# The caller's Makefile provides `native-setup` (installs the compiler from
+# filament-core-data at FCD_REV) and `native-check` (fetches the published npm
+# archive of RELEASE_VERSION, builds dist/native/ and verifies it). The caller
+# must run on the commit that release was published from.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Module release version, X.Y.Z"
+        required: true
+        type: string
+      fcd_revision:
+        description: "Full filament-core-data commit SHA to build the compiler from"
+        required: true
+        type: string
+      node_version:
+        description: "Node version that fcd_revision requires"
+        required: true
+        type: string
+      pnpm_version:
+        description: "pnpm version that fcd_revision requires"
+        required: true
+        type: string
+      poetry_version:
+        description: "Poetry version used for the compiler's Python environment"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check inputs
+        env:
+          VERSION: ${{ inputs.version }}
+          FCD_REV: ${{ inputs.fcd_revision }}
+        run: |
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] ||
+            { echo "::error::version must be X.Y.Z"; exit 1; }
+          [[ "$FCD_REV" =~ ^[0-9a-f]{40}$ ]] ||
+            { echo "::error::fcd_revision must be a full commit SHA"; exit 1; }
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node_version }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install pnpm and Poetry
+        env:
+          PNPM_VERSION: ${{ inputs.pnpm_version }}
+          POETRY_VERSION: ${{ inputs.poetry_version }}
+        run: |
+          npm install -g "pnpm@$PNPM_VERSION"
+          pipx install "poetry==$POETRY_VERSION"
+
+      - name: Set up the compiler
+        env:
+          FCD_REV: ${{ inputs.fcd_revision }}
+        run: make native-setup FCD_REV="$FCD_REV"
+
+      - name: Build and check the packages
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: make native-check RELEASE_VERSION="$RELEASE_VERSION"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-declarations-${{ inputs.version }}
+          path: dist/native/
+          if-no-files-found: error
