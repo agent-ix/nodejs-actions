@@ -7,6 +7,9 @@ description: "Chronological log of structural changes to this bundle."
 
 ## History
 
+* **2026-12-24** — Added [FR-003](./functional/FR-003-native-declaration-packages.md):
+  the `release-native-declarations.yml` reusable workflow.
+
 * **2026-12-24** — Added [FR-002](./functional/FR-002-evidence-recording.md):
   the `evidence-record` action, the `evidence_suite` input of `build-test.yml`
   and the `install_npm_registry` input of `release.yml`.
