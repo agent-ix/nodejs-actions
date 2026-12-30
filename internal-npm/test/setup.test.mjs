@@ -123,6 +123,7 @@ test("only an Artifact Registry npm address is accepted", async () => {
     assert.throws(() => parseRegistry(registry), /registry must be/);
   }
   assert.equal(parseRegistry(REGISTRY.slice(0, -1)).url, REGISTRY);
+  assert.throws(() => parseRegistry(""), /INTERNAL_NPM_REGISTRY to your own/);
 });
 
 test("a bad mode or scope is refused", async () => {

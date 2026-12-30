@@ -1,5 +1,5 @@
 name: "Internal npm"
-description: "Signs npm in to the internal Artifact Registry npm repository with a short-lived token and points @agent-ix at it"
+description: "Signs npm in to the internal Artifact Registry npm repository with a short-lived token and points your scope at it"
 
 inputs:
   gcp-key:
@@ -13,9 +13,8 @@ inputs:
     description: "Artifact Registry npm repository URL, https://<location>-npm.pkg.dev/<project>/<repository>/"
     required: true
   scope:
-    description: "npm scope that resolves from the registry"
-    required: false
-    default: "@agent-ix"
+    description: "Your own npm scope that installs from the registry, such as @your-org-internal"
+    required: true
 
 outputs:
   registry:
