@@ -20,16 +20,24 @@ function checkout(manifests) {
 function registry({ published = [], broken = false, vanishes = false } = {}) {
   const live = new Set(published);
   const calls = [];
+  const tarballs = new Map();
   const npm = (args, { cwd }) => {
     calls.push({ args, dir: basename(cwd) });
+    if (args[0] === "run") return { status: 0 };
+    if (args[0] === "pack") {
+      const { name, version } = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
+      const file = join(args[1].slice("--pack-destination=".length), "package.tgz");
+      writeFileSync(file, "");
+      tarballs.set(file, `${name}@${version}`);
+      return { status: 0 };
+    }
     if (args[0] === "view") {
       if (broken) return { status: 1, stdout: "", stderr: "npm error code E503" };
       return live.has(args[1])
         ? { status: 0, stdout: `${args[1].split("@").at(-1)}\n`, stderr: "" }
         : { status: 1, stdout: "", stderr: "npm error code E404" };
     }
-    const { name, version } = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
-    if (!args.includes("--dry-run") && !vanishes) live.add(`${name}@${version}`);
+    if (!args.includes("--dry-run") && !vanishes) live.add(tarballs.get(args[1]));
     return { status: 0 };
   };
   return { npm, calls, live, publishes: () => calls.filter(({ args }) => args[0] === "publish") };
@@ -43,6 +51,7 @@ const run = (root, fake, options = {}) =>
     registry: REGISTRY,
     dryRun: false,
     npm: fake.npm,
+    signIn: async () => fake.calls.push({ args: ["sign-in"] }),
     log: () => {},
     wait: async () => {},
     ...options,
@@ -59,11 +68,19 @@ test("publishes one package to the internal registry only", async () => {
   const fake = registry();
   await run(root, fake);
   assert.deepEqual([...fake.live], ["@agent-ix/a@1.2.3"]);
-  for (const { args } of fake.calls) {
+  for (const { args } of fake.calls.filter(({ args }) => ["view", "publish"].includes(args[0]))) {
     assert.ok(args.includes(`--registry=${REGISTRY}`));
     assert.ok(args.includes(`--@agent-ix:registry=${REGISTRY}`));
   }
   assert.equal(JSON.parse(readFileSync(join(root, "package.json"), "utf8")).publishConfig, undefined);
+});
+
+test("a package's own scripts run before the sign-in and never see the internal registry", async () => {
+  const fake = registry();
+  await run(checkout({ "package.json": LIBRARY }), fake);
+  assert.deepEqual(fake.calls.map(({ args }) => args[0]), ["run", "pack", "sign-in", "view", "publish", "view"]);
+  assert.ok(fake.calls.slice(0, 2).every(({ args }) => !args.join(" ").includes(REGISTRY)));
+  assert.ok(fake.publishes()[0].args.includes("--ignore-scripts"));
 });
 
 test("a dry run publishes nothing", async () => {
@@ -92,7 +109,7 @@ test("a publish that can't be read back fails", async () => {
 test("a prerelease doesn't become latest", async () => {
   const fake = registry();
   await run(checkout({ "package.json": LIBRARY }), fake, { version: "1.2.3-rc.1" });
-  assert.equal(fake.publishes()[0].args[2], "next");
+  assert.ok(fake.publishes()[0].args.join(" ").includes("--tag next"));
 });
 
 test("a monorepo publishes each package that isn't private, and finishes a half-done release", async () => {

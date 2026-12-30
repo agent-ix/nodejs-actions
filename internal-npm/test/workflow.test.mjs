@@ -19,7 +19,8 @@ for (const file of ["release-npm-module.yml", "release.yml", "release-monorepo.y
     assert.match(job, /^    if: inputs\.registry == 'internal'$/m);
     const permissions = /^    permissions:\n((?:      .*\n)+)/m.exec(job)[1];
     assert.match(permissions, /^      contents: read\b[^\n]*\n$/);
-    assert.doesNotMatch(job, /NPM_TOKEN|NPM_REGISTRY_TOKEN|registry\.npmjs\.org/);
+    assert.match(job, /uses: agent-ix\/nodejs-actions\/internal-npm\/publish@main/);
+    assert.doesNotMatch(job, /npm publish|NPM_TOKEN|NPM_REGISTRY_TOKEN|registry\.npmjs\.org/);
   });
 
   test(`${file}: the public job never runs for an internal release or sees the Google key`, () => {
@@ -36,9 +37,3 @@ for (const file of ["release-npm-module.yml", "release.yml", "release-monorepo.y
     }
   });
 }
-
-test("the module workflow names the internal registry on the command line", () => {
-  const job = jobsOf("release-npm-module.yml")["publish-internal"];
-  assert.match(job, /"--registry=\$REGISTRY"/);
-  assert.match(job, /npm pkg delete publishConfig/);
-});

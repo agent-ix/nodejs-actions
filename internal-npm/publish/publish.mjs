@@ -2,8 +2,8 @@
 // internal npm. Only the runner's copy of each package.json changes.
 
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -49,6 +49,20 @@ export function registryFlags(name, registry) {
   return [`--registry=${registry}`, ...scope, "--provenance=false"];
 }
 
+// npm publish runs prepublishOnly for a folder but not for a tarball.
+function pack(npm, { dir, spec }) {
+  const destination = mkdtempSync(join(tmpdir(), "internal-npm-"));
+  for (const args of [
+    ["run", "prepublishOnly", "--if-present"],
+    ["pack", `--pack-destination=${destination}`],
+  ]) {
+    if (npm(args, { cwd: dir }).status !== 0) throw new Error(`npm ${args[0]} failed for ${spec}.`);
+  }
+  const [tarball] = readdirSync(destination);
+  if (!tarball) throw new Error(`npm pack wrote nothing for ${spec}.`);
+  return join(destination, tarball);
+}
+
 function isPublished(npm, spec, version, flags, cwd) {
   const result = npm(["view", spec, "version", ...flags], { cwd, capture: true });
   if (result.status === 0) return result.stdout.trim() === version;
@@ -56,7 +70,7 @@ function isPublished(npm, spec, version, flags, cwd) {
   throw new Error(`Could not ask the registry about ${spec}.`);
 }
 
-export async function publish({ root, layout, version, registry, dryRun, npm, log, wait }) {
+export async function publish({ root, layout, version, registry, dryRun, npm, signIn, log, wait }) {
   if (!VERSION.test(version ?? "")) throw new Error("version must be X.Y.Z.");
   const dirs = packageDirs(root, layout);
   if (dirs.length === 0) throw new Error("No package to publish.");
@@ -69,13 +83,20 @@ export async function publish({ root, layout, version, registry, dryRun, npm, lo
     return { dir, spec: `${manifest.name}@${version}`, flags: registryFlags(manifest.name, registry) };
   });
 
+  // The packages' own scripts run here, before the token exists, and without the
+  // registry flags: npm passes those on to scripts, whose own installs would
+  // then look for public packages on the internal npm.
+  for (const item of packages) item.tarball = pack(npm, item);
+
+  await signIn();
+
   const missing = packages.filter(({ dir, spec, flags }) => !isPublished(npm, spec, version, flags, dir));
   if (missing.length === 0) throw new Error(`Version ${version} is already on the internal npm.`);
 
   // A prerelease must not become what a plain install picks.
   const tag = version.includes("-") ? "next" : "latest";
-  for (const { dir, spec, flags } of missing) {
-    const args = ["publish", "--tag", tag, ...flags, ...(dryRun ? ["--dry-run"] : [])];
+  for (const { dir, spec, flags, tarball } of missing) {
+    const args = ["publish", tarball, "--ignore-scripts", "--tag", tag, ...flags, ...(dryRun ? ["--dry-run"] : [])];
     if (npm(args, { cwd: dir }).status !== 0) throw new Error(`npm publish failed for ${spec}.`);
     if (dryRun) {
       log(`Dry run: \`${spec}\` was packed for the internal npm and not published.`);
@@ -94,7 +115,6 @@ export async function publish({ root, layout, version, registry, dryRun, npm, lo
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { env } = process;
   try {
-    await setup({ env, home: homedir() });
     // npm runs the package's own scripts, which have no use for the key.
     const { GCP_KEY: _, ...npmEnv } = env;
     await publish({
@@ -105,6 +125,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       dryRun: env.DRY_RUN === "true",
       npm: (args, { cwd, capture }) =>
         spawnSync("npm", args, { cwd, env: npmEnv, encoding: "utf8", stdio: capture ? "pipe" : "inherit" }),
+      signIn: () => setup({ env, home: homedir() }),
       log: (line) => {
         console.log(line);
         if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n\n`);

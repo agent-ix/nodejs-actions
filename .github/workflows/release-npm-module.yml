@@ -106,52 +106,20 @@ jobs:
         if: steps.staging-helper.outputs.required == 'true'
         uses: dtolnay/rust-toolchain@7b25afce168f9439cf99dd4cfba0408820bf4d63 # v1.98.1
 
-      - name: Set package.json version
+      - name: Resolve version
+        id: version
         env:
           VERSION: ${{ inputs.version }}
-        run: |
-          VERSION="${VERSION:-${GITHUB_REF_NAME#v}}"
-          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::version must be X.Y.Z; pass it or run from a vX.Y.Z tag"; exit 1
-          fi
-          npm version --no-git-tag-version --allow-same-version "$VERSION"
-          # publishConfig may still name public npm, and it must not ship either.
-          npm pkg delete publishConfig
+        run: echo "version=${VERSION:-${GITHUB_REF_NAME#v}}" >> "$GITHUB_OUTPUT"
 
-      # Last before publishing, so no install script of a dependency runs while
-      # the token exists.
-      - name: Sign in to the internal npm
-        id: internal-npm
-        uses: agent-ix/nodejs-actions/internal-npm@main
+      # Last, so that no dependency's install script runs while the token exists.
+      - uses: agent-ix/nodejs-actions/internal-npm/publish@main
         with:
           gcp-key: ${{ secrets.GCP_KEY }}
-          mode: publish
           registry: ${{ inputs.internal_registry_url }}
-
-      # The registry is given on the command line, where it outranks package.json
-      # and any .npmrc in the checkout.
-      - name: Publish to the internal npm
-        env:
-          REGISTRY: ${{ steps.internal-npm.outputs.registry }}
-          DRY_RUN: ${{ inputs.dry_run }}
-        run: |
-          NAME=$(node -p "require('./package.json').name")
-          VERSION=$(node -p "require('./package.json').version")
-          FLAGS=("--registry=$REGISTRY" "--${NAME%%/*}:registry=$REGISTRY" --provenance=false)
-          if [ "$DRY_RUN" = "true" ]; then
-            npm publish "${FLAGS[@]}" --dry-run
-            echo "Dry run: \`$NAME@$VERSION\` was packed for the internal npm and not published." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          npm publish "${FLAGS[@]}"
-          for attempt in 1 2 3 4 5 6; do
-            if [ "$(npm view "$NAME@$VERSION" version "${FLAGS[@]}" 2>/dev/null)" = "$VERSION" ]; then
-              echo "Published \`$NAME@$VERSION\` to the internal npm." >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            sleep 10
-          done
-          echo "::error::npm publish succeeded, but $NAME@$VERSION can't be read back"; exit 1
+          version: ${{ steps.version.outputs.version }}
+          layout: package
+          dry-run: ${{ inputs.dry_run }}
 
   publish:
     needs: choice

@@ -38,6 +38,10 @@ and no access to an npm token.
 The job that publishes to the internal npm SHALL name the internal registry on
 the npm command line and remove `publishConfig` from the packed manifest.
 
+The composite action `internal-npm/publish` SHALL run the package's own scripts
+and pack it before it signs in, without naming the internal registry to them,
+and SHALL publish the packed file with scripts turned off.
+
 After an internal release, the workflow SHALL read the version back from the
 registry and fail when it is missing.
 
@@ -64,6 +68,7 @@ passes it, and to `internal` after that.
 | FR-004-AC-5 | Each internal job has only `contents: read`, and its text names neither an npm token nor `registry.npmjs.org`. | Test         |
 | FR-004-AC-6 | A dry run from a module repository packs its payload, and the registry still lists no such version.          | Demonstration |
 | FR-004-AC-7 | A version already on the internal npm is refused, and a registry error isn't read as a missing version.    | Test         |
+| FR-004-AC-8 | A package's scripts run before the sign-in and never receive the internal registry.                        | Test         |
 
 ## Dependencies
 

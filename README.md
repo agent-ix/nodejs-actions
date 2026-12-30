@@ -231,9 +231,10 @@ Inputs: `gcp-key` (required, the secret itself), `registry` (required),
 Output: `registry`, the checked URL.
 
 ### `internal-npm/publish`
-Signs in the same way, then publishes the package in the checkout, or with
-`layout: monorepo` every non-private `packages/*` and `apps/*`, and reads each
-version back. Inputs: `gcp-key`, `registry` and `version` (required), `layout`
+Packs the package in the checkout, or with `layout: monorepo` every non-private
+`packages/*` and `apps/*`, then signs in the same way, publishes the packed
+files and reads each version back. The packages' own scripts run before the
+sign-in. Inputs: `gcp-key`, `registry` and `version` (required), `layout`
 (default `package`), `dry-run` (default `false`).
 
 ### `image-metadata`, `test`, `eslint`, `prettier`, `publish`
