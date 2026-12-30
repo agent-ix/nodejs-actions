@@ -44,8 +44,9 @@ With `evidence_suite` set, the `test` job runs the `evidence-record` action afte
 
 `release.yml` and `release-monorepo.yml` take `registry`. `internal` publishes to
 the internal npm with the `GCP_KEY` secret, in a job that can't reach public npm;
-`npmjs` publishes to public npm; empty keeps publishing to `npm_registry`. With
-`internal`, `dry_run` signs in, checks access and packs but publishes nothing. A
+`npmjs` publishes to public npm; empty publishes to `npm_registry`, and fails when
+that is public npm. With `internal`, `dry_run` signs in, checks access and packs
+but publishes nothing. A
 version that is already on the internal npm fails; it is never bumped. A caller
 whose package is on public npm offers the choice, and a tag push goes internal:
 
@@ -135,7 +136,7 @@ Publishes a data-only Filament module, to the registry the caller chooses.
 | Name | Default | Value |
 |---|---|---|
 | `version` | the `vX.Y.Z` tag | Version to publish |
-| `registry` | `npmjs` | `internal` or `npmjs`. Pass it always: the default becomes `internal` once every caller does |
+| `registry` | `internal` | `internal` or `npmjs` |
 | `internal_registry_url` | `https://us-west1-npm.pkg.dev/agent-ix/internal-npm/` | Where internal releases go |
 | `dry_run` | `false` | With `internal`: sign in, check access and pack, but publish nothing |
 

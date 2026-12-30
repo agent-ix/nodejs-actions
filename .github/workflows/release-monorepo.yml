@@ -26,7 +26,7 @@ on:
         type: boolean
         default: false
       registry:
-        # Where to publish. Empty keeps the old behaviour: npm_registry decides.
+        # Where to publish. Empty: npm_registry decides, but public npm is refused.
         #   internal  the internal npm, in a job that has no OIDC permission and is
         #             never given an npm token. npm_registry then only says where
         #             the @agent-ix dependencies install from.
@@ -74,7 +74,10 @@ jobs:
               if [ "${NPM_REGISTRY%/}" != "https://registry.npmjs.org" ]; then
                 echo "::error::registry: npmjs needs npm_registry: https://registry.npmjs.org"; exit 1
               fi ;;
-            "") ;;
+            "")
+              if [[ "$NPM_REGISTRY" == *registry.npmjs.org* ]]; then
+                echo "::error::Pass registry: npmjs to publish to public npm, or registry: internal"; exit 1
+              fi ;;
             *) echo "::error::registry must be internal or npmjs"; exit 1 ;;
           esac
           if [ "$DRY_RUN" = "true" ]; then

@@ -15,8 +15,7 @@ name: Release npm module
 #             their workflow file release-npm.yml, since that filename is what npm
 #             Trusted Publishing matches on, and must grant `id-token: write`.
 #
-# `registry` still defaults to npmjs for callers that don't pass it yet. The
-# default becomes internal once every caller offers the choice.
+# A caller that doesn't pass `registry` releases to the internal npm.
 #
 # Version comes from the tag (or the caller's explicit input); these packages
 # carry "version": "0.0.0-managed" in package.json and are never hand-bumped.
@@ -34,7 +33,7 @@ on:
         description: "internal (Artifact Registry) or npmjs (public)"
         required: false
         type: string
-        default: npmjs
+        default: internal
       internal_registry_url:
         description: "Artifact Registry npm repository that internal releases go to"
         required: false

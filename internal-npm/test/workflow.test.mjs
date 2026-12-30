@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
@@ -37,3 +38,18 @@ for (const file of ["release-npm-module.yml", "release.yml", "release-monorepo.y
     }
   });
 }
+
+test("public npm is never the default", () => {
+  const text = (file) => readFileSync(new URL(`../../.github/workflows/${file}`, import.meta.url), "utf8");
+  assert.match(text("release-npm-module.yml"), /^      registry:\n(?:        .*\n)*?        default: internal$/m);
+  for (const file of ["release.yml", "release-monorepo.yml"]) {
+    const script = /name: Check the registry choice\n[\s\S]*?run: \|\n((?:          .*\n)+)/.exec(text(file))[1];
+    const check = (REGISTRY, NPM_REGISTRY) =>
+      spawnSync("bash", ["-c", script], { env: { ...process.env, REGISTRY, NPM_REGISTRY, DRY_RUN: "false" } }).status;
+    assert.equal(check("", "https://registry.npmjs.org/"), 1);
+    assert.equal(check("", "https://npm.pkg.github.com"), 0);
+    assert.equal(check("npmjs", "https://registry.npmjs.org"), 0);
+    assert.equal(check("internal", "https://registry.npmjs.org"), 0);
+    assert.equal(check("public", "https://registry.npmjs.org"), 1);
+  }
+});

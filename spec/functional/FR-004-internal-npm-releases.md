@@ -30,7 +30,7 @@ names, `internal` or `npmjs`.
 If `registry` has any other value, then the workflow SHALL fail.
 
 While `registry` is empty, `release.yml` and `release-monorepo.yml` SHALL publish
-to the registry that `npm_registry` names.
+to the registry that `npm_registry` names, and SHALL fail when that is public npm.
 
 The job that publishes to the internal npm SHALL have no `id-token` permission
 and no access to an npm token.
@@ -57,8 +57,7 @@ SHALL NOT choose another version.
 The composite action `internal-npm/publish` SHALL publish a prerelease under the
 `next` tag.
 
-`registry` in `release-npm-module.yml` defaults to `npmjs` until every caller
-passes it, and to `internal` after that.
+`registry` in `release-npm-module.yml` SHALL default to `internal`.
 
 ## Acceptance Criteria
 
@@ -72,6 +71,7 @@ passes it, and to `internal` after that.
 | FR-004-AC-6 | A dry run from a module repository packs its payload, and the registry still lists no such version.          | Demonstration |
 | FR-004-AC-7 | A version already on the internal npm is refused, and a registry error isn't read as a missing version.    | Test         |
 | FR-004-AC-8 | A package's scripts run before the sign-in and never receive the internal registry.                        | Test         |
+| FR-004-AC-9 | No release workflow publishes to public npm unless `registry` is `npmjs`.                                  | Test         |
 
 ## Dependencies
 
