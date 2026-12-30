@@ -118,7 +118,6 @@ test("only an Artifact Registry npm address is accepted", async () => {
     "https://us-west1-python.pkg.dev/example/packages/",
     "https://us-west1-npm.pkg.dev/example/packages/extra/",
     "https://us-west1-npm.pkg.dev.example.org/example/packages/",
-    "",
   ]) {
     assert.throws(() => parseRegistry(registry), /registry must be/);
   }

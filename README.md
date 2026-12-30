@@ -188,7 +188,7 @@ your organization, and **change both values to your own**:
 gh variable set INTERNAL_NPM_REGISTRY --org YOUR-ORG --visibility all \
   --body "https://LOCATION-npm.pkg.dev/YOUR-PROJECT/YOUR-REPOSITORY/"
 gh variable set INTERNAL_NPM_SCOPE --org YOUR-ORG --visibility all \
-  --body "@YOUR-ORG-internal"
+  --body "@your-org-internal"
 ```
 
 | Setting | Variable | Input that overrides it | When it isn't set |
@@ -199,18 +199,18 @@ gh variable set INTERNAL_NPM_SCOPE --org YOUR-ORG --visibility all \
 npm resolves a scope from one registry, so packages that share a scope can't come
 from both the internal npm and public npm in one install. With an internal scope
 they don't share one. The package keeps its public name in its repository, and an
-internal release publishes it as `@YOUR-ORG-internal/<name>`. Register that scope
+internal release publishes it as `@your-org-internal/<name>`. Register that scope
 as an organization on npmjs.com too, so that nobody else can publish under it.
 
 **To install an internal release**, map the scope once in `~/.npmrc`, or in CI with
 [`internal-npm`](#internal-npm) in `read` mode, and depend on it through an alias:
 
 ```ini
-@YOUR-ORG-internal:registry=https://LOCATION-npm.pkg.dev/YOUR-PROJECT/YOUR-REPOSITORY/
+@your-org-internal:registry=https://LOCATION-npm.pkg.dev/YOUR-PROJECT/YOUR-REPOSITORY/
 ```
 
 ```json
-"@your-org/thing": "npm:@YOUR-ORG-internal/thing@1.2.0"
+"@your-org/thing": "npm:@your-org-internal/thing@1.2.0"
 ```
 
 The alias installs to `node_modules/@your-org/thing`, so imports and paths stay as
