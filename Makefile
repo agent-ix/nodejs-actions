@@ -5,7 +5,7 @@
 # suite; `lint` syntax-checks JS/mjs sources and YAML action/workflow files.
 
 test:
-	node --test publish-native-npm/test/*.test.mjs
+	node --test publish-native-npm/test/*.test.mjs internal-npm/test/*.test.mjs
 
 lint:
 	@status=0; \
