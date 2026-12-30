@@ -235,7 +235,8 @@ Packs the package in the checkout, or with `layout: monorepo` every non-private
 `packages/*` and `apps/*`, then signs in the same way, publishes the packed
 files and reads each version back. The packages' own scripts run before the
 sign-in. Inputs: `gcp-key`, `registry` and `version` (required), `layout`
-(default `package`), `dry-run` (default `false`).
+(default `package`), `directory` (default the checkout root), `dry-run` (default
+`false`), and `tarball`, a file that is already built and ships as it is.
 
 ### `image-metadata`, `test`, `eslint`, `prettier`, `publish`
 Used internally by `build-test-app.yml`. Pull a dev Docker image and run

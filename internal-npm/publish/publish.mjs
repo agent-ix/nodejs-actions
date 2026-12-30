@@ -1,10 +1,10 @@
 // Publishes the package in the checkout, or a pnpm monorepo's packages, to the
-// internal npm. Only the runner's copy of each package.json changes.
+// internal npm, or a tarball that is already built. Only the runner's copy of each package.json changes.
 
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { parseRegistry, setup } from "../setup.mjs";
@@ -70,8 +70,14 @@ function isPublished(npm, spec, version, flags, cwd) {
   throw new Error(`Could not ask the registry about ${spec}.`);
 }
 
-export async function publish({ root, layout, version, registry, dryRun, npm, signIn, log, wait }) {
-  if (!VERSION.test(version ?? "")) throw new Error("version must be X.Y.Z.");
+function tarballManifest(file) {
+  const result = spawnSync("tar", ["-xOzf", file, "package/package.json"], { encoding: "utf8" });
+  if (result.status !== 0) throw new Error("tarball isn't a readable npm package.");
+  return JSON.parse(result.stdout);
+}
+
+// Packs the checkout's packages at the release version.
+function packCheckout({ root, layout, version, registry, npm }) {
   const dirs = packageDirs(root, layout);
   if (dirs.length === 0) throw new Error("No package to publish.");
 
@@ -82,11 +88,26 @@ export async function publish({ root, layout, version, registry, dryRun, npm, si
     writeFileSync(file, `${JSON.stringify(releaseManifest(manifest, version), null, 2)}\n`);
     return { dir, spec: `${manifest.name}@${version}`, flags: registryFlags(manifest.name, registry) };
   });
-
   // The packages' own scripts run here, before the token exists, and without the
   // registry flags: npm passes those on to scripts, whose own installs would
   // then look for public packages on the internal npm.
-  for (const item of packages) item.tarball = pack(npm, item);
+  return packages.map((item) => ({ ...item, tarball: pack(npm, item) }));
+}
+
+// A file the caller already built and checked ships byte for byte.
+function readyTarball({ root, tarball, version, registry }) {
+  const file = resolve(root, tarball);
+  const manifest = tarballManifest(file);
+  if (manifest.version !== version) throw new Error(`The tarball holds version ${manifest.version}, not ${version}.`);
+  const spec = `${manifest.name}@${version}`;
+  return [{ dir: root, spec, flags: registryFlags(manifest.name, registry), tarball: file }];
+}
+
+export async function publish({ root, layout, tarball, version, registry, dryRun, npm, signIn, log, wait }) {
+  if (!VERSION.test(version ?? "")) throw new Error("version must be X.Y.Z.");
+  const packages = tarball
+    ? readyTarball({ root, tarball, version, registry })
+    : packCheckout({ root, layout, version, registry, npm });
 
   await signIn();
 
@@ -118,8 +139,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     // npm runs the package's own scripts, which have no use for the key.
     const { GCP_KEY: _, ...npmEnv } = env;
     await publish({
-      root: process.cwd(),
+      root: resolve(env.DIRECTORY || "."),
       layout: env.LAYOUT,
+      tarball: env.TARBALL,
       version: env.VERSION,
       registry: parseRegistry(env.REGISTRY).url,
       dryRun: env.DRY_RUN === "true",

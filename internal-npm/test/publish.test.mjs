@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -138,4 +139,15 @@ test("workspace ranges become plain ones", () => {
     "3.1.0",
   );
   assert.deepEqual(dependencies, { a: "3.1.0", b: "^3.1.0", c: "~3.1.0", d: "1.0.0", e: "^2.0.0" });
+});
+
+test("a tarball that is already built ships as it is, at its own version only", async () => {
+  const root = checkout({ "package/package.json": { ...LIBRARY, version: "1.2.3" } });
+  assert.equal(spawnSync("tar", ["-czf", "ready.tgz", "package"], { cwd: root }).status, 0);
+  const fake = registry();
+  await run(root, fake, { tarball: "ready.tgz", dryRun: true });
+  assert.deepEqual(fake.calls.map(({ args }) => args[0]), ["sign-in", "view", "publish"]);
+  assert.equal(fake.publishes()[0].args[1], join(root, "ready.tgz"));
+  await assert.rejects(run(root, fake, { tarball: "ready.tgz", version: "1.2.4" }), /holds version 1\.2\.3/);
+  await assert.rejects(run(root, fake, { tarball: "missing.tgz" }), /readable npm package/);
 });

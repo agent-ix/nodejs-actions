@@ -42,6 +42,9 @@ The composite action `internal-npm/publish` SHALL run the package's own scripts
 and pack it before it signs in, without naming the internal registry to them,
 and SHALL publish the packed file with scripts turned off.
 
+Where `tarball` is given, the composite action `internal-npm/publish` SHALL
+publish that file unchanged, and SHALL fail when its version isn't `version`.
+
 After an internal release, the workflow SHALL read the version back from the
 registry and fail when it is missing.
 

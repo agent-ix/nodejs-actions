@@ -12,9 +12,17 @@ inputs:
     description: "Version to publish, X.Y.Z or X.Y.Z-prerelease"
     required: true
   layout:
-    description: "package (the checkout root) or monorepo (every non-private packages/* and apps/*)"
+    description: "package (the directory itself) or monorepo (every non-private packages/* and apps/*)"
     required: false
     default: "package"
+  directory:
+    description: "Folder that holds the package or the monorepo"
+    required: false
+    default: "."
+  tarball:
+    description: "An npm package file that is already built, published byte for byte in place of packing the checkout"
+    required: false
+    default: ""
   dry-run:
     description: 'When "true": sign in, check access and pack, but publish nothing'
     required: false
@@ -31,5 +39,7 @@ runs:
         SCOPE: "@agent-ix"
         VERSION: ${{ inputs.version }}
         LAYOUT: ${{ inputs.layout }}
+        DIRECTORY: ${{ inputs.directory }}
+        TARBALL: ${{ inputs.tarball }}
         DRY_RUN: ${{ inputs.dry-run }}
       run: node "$GITHUB_ACTION_PATH/publish.mjs"
