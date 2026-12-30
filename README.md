@@ -48,7 +48,8 @@ the internal npm with the `GCP_KEY` secret, in a job that can't reach public npm
 that is public npm. With `internal`, `dry_run` signs in, checks access and packs
 but publishes nothing. A version that is already on the internal npm fails; it is
 never bumped. Where internal releases go is set as described in
-[Internal npm settings](#internal-npm-settings). A caller whose package is on public npm offers the choice, and a tag push goes internal:
+[Internal npm settings](#internal-npm-settings). A caller whose package is on
+public npm offers the choice, and a tag push goes internal:
 
 ```yaml
     with:
