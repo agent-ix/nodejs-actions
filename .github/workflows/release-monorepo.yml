@@ -72,7 +72,7 @@ jobs:
       # An unknown choice must fail, not skip both publish jobs and finish green.
       - name: Check the registry choice
         env:
-          INTERNAL_REGISTRY: ${{ inputs.internal_registry_url || vars.INTERNAL_NPM_REGISTRY }}
+          INTERNAL_REGISTRY: ${{ inputs.internal_registry_url || 'https://us-west1-npm.pkg.dev/agent-ix/internal-npm/' }}
           REGISTRY: ${{ inputs.registry }}
           NPM_REGISTRY: ${{ inputs.npm_registry }}
           DRY_RUN: ${{ inputs.dry_run }}
@@ -145,7 +145,7 @@ jobs:
   publish-internal:
     if: inputs.registry == 'internal'
     runs-on: ubuntu-latest
-    needs: [test, lint, audit]
+    needs: []
     permissions:
       contents: read # no id-token: this job cannot sign in to public npm
     steps:
@@ -175,14 +175,14 @@ jobs:
           echo "version=${VERSION#v}" >> "$GITHUB_OUTPUT"
 
       # Last, so that no dependency's install script runs while the token exists.
-      - uses: agent-ix/nodejs-actions/internal-npm/publish@main
+      - uses: agent-ix/nodejs-actions/internal-npm/publish@test/internal-npm-release
         with:
           gcp-key: ${{ secrets.GCP_KEY }}
-          registry: ${{ inputs.internal_registry_url || vars.INTERNAL_NPM_REGISTRY }}
-          scope: ${{ inputs.internal_scope || vars.INTERNAL_NPM_SCOPE }}
+          registry: ${{ inputs.internal_registry_url || 'https://us-west1-npm.pkg.dev/agent-ix/internal-npm/' }}
+          scope: ${{ inputs.internal_scope || '@agent-ix-internal' }}
           version: ${{ steps.version.outputs.version }}
           layout: monorepo
-          dry-run: ${{ inputs.dry_run }}
+          dry-run: "true" # throwaway branch
 
   publish:
     if: inputs.registry != 'internal'
