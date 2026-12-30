@@ -11,15 +11,17 @@ make lint    # lint check
 
 ## npm publishing
 
-There are **three** publishing targets. Data-only Filament module repos choose between
-public npmjs and the internal npm (Artifact Registry `internal-npm`) on each run of
-`release-npm-module.yml`; a module whose repo is private goes to the internal npm. For
-every other repo, visibility decides:
+There are **three** publishing targets. Repos that can publish to public npmjs choose on
+each run, and the default is the internal npm (Artifact Registry `internal-npm`): a
+version goes to public npmjs only when someone picks it for that run. Every other repo
+publishes to GitHub Packages. The public-npm publishers:
 
-- **Public repos → public npmjs**, tokenless via OIDC Trusted Publishing.
-  17 repos publish this way: `ix-cli`, `ix-cli-core`, `ix-flow`, `ix-ui`, `quire`,
-  `quire-cli`, `quire-wasm`, `quoin`, `ts-plugin-kit`, and the 8 data-only Filament
-  module repos (`spec-artifacts-*`, `spec-objects-*`).
+- **Internal npm by default, public npmjs when picked**, tokenless there via OIDC
+  Trusted Publishing: `ix-cli`, `ix-cli-core`, `ix-flow`, `ix-ui`, `quire`,
+  `quire-cli`, `quire-wasm`, `quoin`, `ts-plugin-kit`, `agent-pty`,
+  `cli-agent-evals`, `ix-trace-ts` and the data-only Filament module repos
+  (`spec-artifacts-*`, `spec-objects-*`). The native CLIs (`quire-cli`, `quoin`,
+  `ix-cli`) publish nowhere unless `publish` is ticked.
 - **Everything else → GitHub Packages** (`npm.pkg.github.com`) with
   `NPM_TOKEN`/`NPM_REGISTRY_TOKEN`. This is the large majority of repos.
 

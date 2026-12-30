@@ -42,6 +42,22 @@ shared pnpm store cache. No Docker image is built.
 With `evidence_suite` set, the `test` job runs the `evidence-record` action after
 `make test`, also when tests failed.
 
+`release.yml` and `release-monorepo.yml` take `registry`. `internal` publishes to
+the internal npm with the `GCP_KEY` secret, in a job that can't reach public npm;
+`npmjs` publishes to public npm; empty keeps publishing to `npm_registry`. With
+`internal`, `dry_run` signs in, checks access and packs but publishes nothing. A
+version that is already on the internal npm fails; it is never bumped. A caller
+whose package is on public npm offers the choice, and a tag push goes internal:
+
+```yaml
+    with:
+      registry: ${{ inputs.registry || 'internal' }}
+      npm_registry: https://registry.npmjs.org # where dependencies install from
+      trusted_publish: true
+    secrets:
+      GCP_KEY: ${{ inputs.registry != 'npmjs' && secrets.GCP_PYPI_KEY || '' }}
+```
+
 `release.yml` takes `install_npm_registry`, a registry to install from without a
 token when the `@agent-ix` dependencies are not on the publish registry.
 
@@ -213,6 +229,14 @@ after `npm ci`, unless the install itself needs the internal npm.
 Inputs: `gcp-key` (required, the secret itself), `registry` (required),
 `mode` (`read` or `publish`, default `read`), `scope` (default `@agent-ix`).
 Output: `registry`, the checked URL.
+
+### `internal-npm/publish`
+Packs the package in the checkout, or with `layout: monorepo` every non-private
+`packages/*` and `apps/*`, then signs in the same way, publishes the packed
+files and reads each version back. The packages' own scripts run before the
+sign-in. Inputs: `gcp-key`, `registry` and `version` (required), `layout`
+(default `package`), `directory` (default the checkout root), `dry-run` (default
+`false`), and `tarball`, a file that is already built and ships as it is.
 
 ### `image-metadata`, `test`, `eslint`, `prettier`, `publish`
 Used internally by `build-test-app.yml`. Pull a dev Docker image and run

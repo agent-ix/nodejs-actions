@@ -45,7 +45,28 @@ on:
         required: false
         type: string
         default: "ghcr.io"
+      registry:
+        # Where to publish. Empty keeps the old behaviour: npm_registry decides.
+        #   internal  the internal npm, in a job that has no OIDC permission and is
+        #             never given an npm token. npm_registry then only says where
+        #             the @agent-ix dependencies install from.
+        #   npmjs     public npm. npm_registry must be https://registry.npmjs.org.
+        required: false
+        type: string
+        default: ""
+      internal_registry_url:
+        required: false
+        type: string
+        default: "https://us-west1-npm.pkg.dev/agent-ix/internal-npm/"
+      dry_run:
+        # With registry: internal. Signs in, checks access and packs only.
+        required: false
+        type: boolean
+        default: false
     secrets:
+      GCP_KEY:
+        # For registry: internal. Google Cloud service account JSON key.
+        required: false
       NPM_REGISTRY_TOKEN:
         # Not required when trusted_publish is true (OIDC needs no token).
         required: false
@@ -64,6 +85,25 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
+      # An unknown choice must fail, not skip both publish jobs and finish green.
+      - name: Check the registry choice
+        env:
+          REGISTRY: ${{ inputs.registry }}
+          NPM_REGISTRY: ${{ inputs.npm_registry }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          case "$REGISTRY" in
+            internal) exit 0 ;;
+            npmjs)
+              if [ "${NPM_REGISTRY%/}" != "https://registry.npmjs.org" ]; then
+                echo "::error::registry: npmjs needs npm_registry: https://registry.npmjs.org"; exit 1
+              fi ;;
+            "") ;;
+            *) echo "::error::registry must be internal or npmjs"; exit 1 ;;
+          esac
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "::error::dry_run works only with registry: internal"; exit 1
+          fi
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -110,7 +150,49 @@ jobs:
       - name: pnpm audit (production deps, high+)
         run: pnpm audit --audit-level=high --prod
 
+  publish-internal:
+    if: inputs.registry == 'internal'
+    runs-on: ubuntu-latest
+    needs: [test, lint, audit]
+    permissions:
+      contents: read # no id-token: this job cannot sign in to public npm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node_version }}
+          cache: pnpm
+      - uses: agent-ix/nodejs-actions/setup-npmrc@main
+        with:
+          npm_registry: ${{ inputs.install_npm_registry || inputs.npm_registry }}
+      - run: make install
+      - run: make build
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            VERSION="$GITHUB_REF_NAME"
+          else
+            VERSION=$(node -p "require('./package.json').version")
+          fi
+          echo "version=${VERSION#v}" >> "$GITHUB_OUTPUT"
+
+      # Last, so that no dependency's install script runs while the token exists.
+      - uses: agent-ix/nodejs-actions/internal-npm/publish@main
+        with:
+          gcp-key: ${{ secrets.GCP_KEY }}
+          registry: ${{ inputs.internal_registry_url }}
+          version: ${{ steps.version.outputs.version }}
+          layout: package
+          dry-run: ${{ inputs.dry_run }}
+
   publish:
+    if: inputs.registry != 'internal'
     runs-on: ubuntu-latest
     needs: [test, lint, audit]
     permissions:
