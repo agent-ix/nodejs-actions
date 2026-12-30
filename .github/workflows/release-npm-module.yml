@@ -5,9 +5,18 @@ name: Release npm module
 # @agent-ix/semantic-module-tools also install their npm dependencies and Rust
 # toolchain so its prepack/postpack commands can stage and clean the payload.
 #
-# Publishing is tokenless via OIDC Trusted Publishing. Callers must name their
-# workflow file release-npm.yml, since that filename is what npm Trusted
-# Publishing matches on, and must grant `id-token: write`.
+# The `registry` input picks where the package goes, and each choice is its own
+# job:
+#
+#   internal  the internal npm on Google Artifact Registry. That job has no OIDC
+#             permission and is never given the npm token, so it cannot publish to
+#             public npm whatever a caller's package.json or .npmrc says.
+#   npmjs     public npm, tokenless via OIDC Trusted Publishing. Callers must name
+#             their workflow file release-npm.yml, since that filename is what npm
+#             Trusted Publishing matches on, and must grant `id-token: write`.
+#
+# `registry` still defaults to npmjs for callers that don't pass it yet. The
+# default becomes internal once every caller offers the choice.
 #
 # Version comes from the tag (or the caller's explicit input); these packages
 # carry "version": "0.0.0-managed" in package.json and are never hand-bumped.
@@ -21,13 +30,132 @@ on:
         description: "Version to publish (e.g. 0.9.0); defaults to the triggering vX.Y.Z tag"
         required: false
         type: string
+      registry:
+        description: "internal (Artifact Registry) or npmjs (public)"
+        required: false
+        type: string
+        default: npmjs
+      internal_registry_url:
+        description: "Artifact Registry npm repository that internal releases go to"
+        required: false
+        type: string
+        default: "https://us-west1-npm.pkg.dev/agent-ix/internal-npm/"
+      dry_run:
+        description: "Internal only: sign in, check access and pack, but publish nothing"
+        required: false
+        type: boolean
+        default: false
     secrets:
       NPM_TOKEN:
-        description: "Only for a package's first publish, before its npm Trusted Publisher exists. Unset = OIDC."
+        description: "npmjs only: for a package's first publish, before its npm Trusted Publisher exists. Unset = OIDC."
+        required: false
+      GCP_KEY:
+        description: "internal only: Google Cloud service account JSON key that can write to the internal registry"
         required: false
 
 jobs:
+  # An unknown choice must fail, not skip both publish jobs and finish green.
+  choice:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Check the registry choice
+        env:
+          REGISTRY: ${{ inputs.registry }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          case "$REGISTRY" in
+            internal) ;;
+            npmjs)
+              if [ "$DRY_RUN" = "true" ]; then
+                echo "::error::dry_run works only with registry: internal"; exit 1
+              fi ;;
+            *) echo "::error::registry must be internal or npmjs"; exit 1 ;;
+          esac
+
+  publish-internal:
+    needs: choice
+    if: inputs.registry == 'internal'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # no id-token: this job cannot sign in to public npm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # See the npmjs job for why only some callers need this.
+      - name: Detect shared semantic module staging helper
+        id: staging-helper
+        run: |
+          if node -e "const p=require('./package.json'); const deps={...p.dependencies,...p.devDependencies}; process.exit(deps['@agent-ix/semantic-module-tools'] ? 0 : 1)"; then
+            echo "required=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "required=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install module npm dependencies
+        if: steps.staging-helper.outputs.required == 'true'
+        run: npm ci
+
+      - name: Install Rust 1.98.1 for shared module staging
+        if: steps.staging-helper.outputs.required == 'true'
+        uses: dtolnay/rust-toolchain@7b25afce168f9439cf99dd4cfba0408820bf4d63 # v1.98.1
+
+      - name: Set package.json version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          VERSION="${VERSION:-${GITHUB_REF_NAME#v}}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::version must be X.Y.Z; pass it or run from a vX.Y.Z tag"; exit 1
+          fi
+          npm version --no-git-tag-version --allow-same-version "$VERSION"
+          # publishConfig may still name public npm, and it must not ship either.
+          npm pkg delete publishConfig
+
+      # Last before publishing, so no install script of a dependency runs while
+      # the token exists.
+      - name: Sign in to the internal npm
+        id: internal-npm
+        uses: agent-ix/nodejs-actions/internal-npm@main
+        with:
+          gcp-key: ${{ secrets.GCP_KEY }}
+          mode: publish
+          registry: ${{ inputs.internal_registry_url }}
+
+      # The registry is given on the command line, where it outranks package.json
+      # and any .npmrc in the checkout.
+      - name: Publish to the internal npm
+        env:
+          REGISTRY: ${{ steps.internal-npm.outputs.registry }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          NAME=$(node -p "require('./package.json').name")
+          VERSION=$(node -p "require('./package.json').version")
+          FLAGS=("--registry=$REGISTRY" "--${NAME%%/*}:registry=$REGISTRY" --provenance=false)
+          if [ "$DRY_RUN" = "true" ]; then
+            npm publish "${FLAGS[@]}" --dry-run
+            echo "Dry run: \`$NAME@$VERSION\` was packed for the internal npm and not published." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          npm publish "${FLAGS[@]}"
+          for attempt in 1 2 3 4 5 6; do
+            if [ "$(npm view "$NAME@$VERSION" version "${FLAGS[@]}" 2>/dev/null)" = "$VERSION" ]; then
+              echo "Published \`$NAME@$VERSION\` to the internal npm." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::npm publish succeeded, but $NAME@$VERSION can't be read back"; exit 1
+
   publish:
+    needs: choice
+    if: inputs.registry == 'npmjs'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -93,4 +221,4 @@ jobs:
           if [ -n "$NODE_AUTH_TOKEN" ]; then
             echo "//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}" >> "$HOME/.npmrc"
           fi
-          npm publish --access public
+          npm publish --access public --registry=https://registry.npmjs.org/

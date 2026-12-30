@@ -11,8 +11,10 @@ make lint    # lint check
 
 ## npm publishing
 
-There are **two** publishing targets and both are correct. Which one applies is decided
-by repo visibility:
+There are **three** publishing targets. Data-only Filament module repos choose between
+public npmjs and the internal npm (Artifact Registry `internal-npm`) on each run of
+`release-npm-module.yml`; a module whose repo is private goes to the internal npm. For
+every other repo, visibility decides:
 
 - **Public repos → public npmjs**, tokenless via OIDC Trusted Publishing.
   17 repos publish this way: `ix-cli`, `ix-cli-core`, `ix-flow`, `ix-ui`, `quire`,
