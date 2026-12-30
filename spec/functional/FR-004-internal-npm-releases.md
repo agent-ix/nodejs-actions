@@ -1,11 +1,11 @@
 ---
 id: FR-004
-title: "Release modules to the internal npm"
+title: "Release packages to the internal npm"
 type: FR
 relationships: []
 ---
 
-# FR-004: Release modules to the internal npm
+# FR-004: Release packages to the internal npm
 
 ## Description
 
@@ -23,13 +23,17 @@ The action SHALL NOT print, encode or write the service account key.
 If the key lacks the permission that `mode` needs, then the action SHALL fail
 before it writes `~/.npmrc`.
 
-The reusable workflow `release-npm-module.yml` SHALL publish to the registry
-that its `registry` input names, `internal` or `npmjs`.
+The reusable workflows `release-npm-module.yml`, `release.yml` and
+`release-monorepo.yml` SHALL publish to the registry that their `registry` input
+names, `internal` or `npmjs`.
 
 If `registry` has any other value, then the workflow SHALL fail.
 
+While `registry` is empty, `release.yml` and `release-monorepo.yml` SHALL publish
+to the registry that `npm_registry` names.
+
 The job that publishes to the internal npm SHALL have no `id-token` permission
-and no access to the `NPM_TOKEN` secret.
+and no access to an npm token.
 
 The job that publishes to the internal npm SHALL name the internal registry on
 the npm command line and remove `publishConfig` from the packed manifest.
@@ -40,8 +44,14 @@ registry and fail when it is missing.
 While `dry_run` is set, the workflow SHALL sign in, check access and pack, and
 SHALL NOT publish.
 
-`registry` defaults to `npmjs` until every caller passes it, and to `internal`
-after that.
+If the version is already on the internal npm, then the workflow SHALL fail and
+SHALL NOT choose another version.
+
+The composite action `internal-npm/publish` SHALL publish a prerelease under the
+`next` tag.
+
+`registry` in `release-npm-module.yml` defaults to `npmjs` until every caller
+passes it, and to `internal` after that.
 
 ## Acceptance Criteria
 
@@ -51,8 +61,9 @@ after that.
 | FR-004-AC-2 | An unusable key is refused without quoting any part of it, and no request is sent.                           | Test         |
 | FR-004-AC-3 | A missing repository or permission fails the action and leaves no `~/.npmrc`.                                | Test         |
 | FR-004-AC-4 | Any registry other than an Artifact Registry npm repository is refused.                                      | Test         |
-| FR-004-AC-5 | The internal job has only `contents: read`, and its text names neither `NPM_TOKEN` nor `registry.npmjs.org`. | Test         |
+| FR-004-AC-5 | Each internal job has only `contents: read`, and its text names neither an npm token nor `registry.npmjs.org`. | Test         |
 | FR-004-AC-6 | A dry run from a module repository packs its payload, and the registry still lists no such version.          | Demonstration |
+| FR-004-AC-7 | A version already on the internal npm is refused, and a registry error isn't read as a missing version.    | Test         |
 
 ## Dependencies
 

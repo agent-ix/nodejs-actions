@@ -9,7 +9,7 @@ description: "Chronological log of structural changes to this bundle."
 
 * **2026-12-29** — Added [FR-004](./functional/FR-004-internal-npm-releases.md):
   the `internal-npm` action and the `registry` choice of
-  `release-npm-module.yml`.
+  `release-npm-module.yml`, `release.yml` and `release-monorepo.yml`.
 
 * **2026-12-24** — Added [FR-003](./functional/FR-003-native-declaration-packages.md):
   the `release-native-declarations.yml` reusable workflow.
