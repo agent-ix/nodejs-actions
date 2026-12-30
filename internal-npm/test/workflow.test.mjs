@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 
 function jobsOf(file) {
@@ -44,12 +46,40 @@ test("public npm is never the default", () => {
   assert.match(text("release-npm-module.yml"), /^      registry:\n(?:        .*\n)*?        default: internal$/m);
   for (const file of ["release.yml", "release-monorepo.yml"]) {
     const script = /name: Check the registry choice\n[\s\S]*?run: \|\n((?:          .*\n)+)/.exec(text(file))[1];
-    const check = (REGISTRY, NPM_REGISTRY) =>
-      spawnSync("bash", ["-c", script], { env: { ...process.env, REGISTRY, NPM_REGISTRY, DRY_RUN: "false" } }).status;
+    const check = (REGISTRY, NPM_REGISTRY, INTERNAL_REGISTRY = "https://us-west1-npm.pkg.dev/example/packages/") =>
+      spawnSync("bash", ["-c", script], { env: { ...process.env, REGISTRY, NPM_REGISTRY, INTERNAL_REGISTRY, DRY_RUN: "false" } }).status;
+    assert.equal(check("internal", "https://registry.npmjs.org", ""), 1);
     assert.equal(check("", "https://registry.npmjs.org/"), 1);
     assert.equal(check("", "https://npm.pkg.github.com"), 0);
     assert.equal(check("npmjs", "https://registry.npmjs.org"), 0);
     assert.equal(check("internal", "https://registry.npmjs.org"), 0);
     assert.equal(check("public", "https://registry.npmjs.org"), 1);
+  }
+});
+
+const workflows = ["release-npm-module.yml", "release.yml", "release-monorepo.yml"];
+
+test("the internal registry and scope are the caller's settings, with no value built in", () => {
+  for (const file of workflows) {
+    const text = readFileSync(new URL(`../../.github/workflows/${file}`, import.meta.url), "utf8");
+    assert.doesNotMatch(text, /npm\.pkg\.dev/);
+    assert.match(text, /registry: \$\{\{ inputs\.internal_registry_url \|\| vars\.INTERNAL_NPM_REGISTRY \}\}/);
+    assert.match(text, /scope: \$\{\{ inputs\.internal_scope \|\| vars\.INTERNAL_NPM_SCOPE \}\}/);
+  }
+});
+
+test("a package whose publishConfig names another registry can't go to public npm", () => {
+  for (const file of workflows) {
+    const job = jobsOf(file).publish;
+    const script = /name: Refuse a package[^\n]*\n[\s\S]*?run: \|\n((?:          .*\n)+)/.exec(job)[1];
+    assert.ok(job.indexOf("Refuse a package") < job.indexOf("setup-node"));
+    const refuse = (publishConfig) => {
+      const cwd = mkdtempSync(join(tmpdir(), "guard-"));
+      writeFileSync(join(cwd, "package.json"), JSON.stringify({ name: "@example/a", publishConfig }));
+      return spawnSync("bash", ["-c", script], { cwd }).status;
+    };
+    assert.equal(refuse({ registry: "https://us-west1-npm.pkg.dev/example/packages/" }), 1);
+    assert.equal(refuse({ registry: "https://registry.npmjs.org/", access: "public" }), 0);
+    assert.equal(refuse(undefined), 0);
   }
 });

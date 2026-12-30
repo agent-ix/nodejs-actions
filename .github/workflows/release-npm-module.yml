@@ -35,10 +35,15 @@ on:
         type: string
         default: internal
       internal_registry_url:
-        description: "Artifact Registry npm repository that internal releases go to"
+        description: "Your Artifact Registry npm repository. Empty: the Actions variable INTERNAL_NPM_REGISTRY"
         required: false
         type: string
-        default: "https://us-west1-npm.pkg.dev/agent-ix/internal-npm/"
+        default: ""
+      internal_scope:
+        description: "Your own scope for internal releases, such as @your-org-internal. Empty: the Actions variable INTERNAL_NPM_SCOPE, then the package's own scope"
+        required: false
+        type: string
+        default: ""
       dry_run:
         description: "Internal only: sign in, check access and pack, but publish nothing"
         required: false
@@ -60,11 +65,15 @@ jobs:
     steps:
       - name: Check the registry choice
         env:
+          INTERNAL_REGISTRY: ${{ inputs.internal_registry_url || vars.INTERNAL_NPM_REGISTRY }}
           REGISTRY: ${{ inputs.registry }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           case "$REGISTRY" in
-            internal) ;;
+            internal)
+              if [ -z "$INTERNAL_REGISTRY" ]; then
+                echo "::error::No internal npm registry is set. Set the Actions variable INTERNAL_NPM_REGISTRY to your own registry's address, or pass internal_registry_url."; exit 1
+              fi ;;
             npmjs)
               if [ "$DRY_RUN" = "true" ]; then
                 echo "::error::dry_run works only with registry: internal"; exit 1
@@ -115,7 +124,8 @@ jobs:
       - uses: agent-ix/nodejs-actions/internal-npm/publish@main
         with:
           gcp-key: ${{ secrets.GCP_KEY }}
-          registry: ${{ inputs.internal_registry_url }}
+          registry: ${{ inputs.internal_registry_url || vars.INTERNAL_NPM_REGISTRY }}
+          scope: ${{ inputs.internal_scope || vars.INTERNAL_NPM_SCOPE }}
           version: ${{ steps.version.outputs.version }}
           layout: package
           dry-run: ${{ inputs.dry_run }}
@@ -129,6 +139,16 @@ jobs:
       id-token: write # tokenless OIDC Trusted Publishing
     steps:
       - uses: actions/checkout@v4
+
+      - name: Refuse a package that is kept off public npm
+        run: |
+          for file in package.json packages/*/package.json apps/*/package.json; do
+            [ -f "$file" ] || continue
+            REGISTRY=$(jq -r '.publishConfig.registry // ""' "$file")
+            if [ -n "$REGISTRY" ] && [ "${REGISTRY%/}" != "https://registry.npmjs.org" ]; then
+              echo "::error file=$file::publishConfig.registry keeps this package off public npm. To make it public, remove that line in a reviewed change."; exit 1
+            fi
+          done
 
       - uses: actions/setup-node@v4
         with:

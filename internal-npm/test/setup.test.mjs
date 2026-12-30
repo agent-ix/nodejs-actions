@@ -118,11 +118,11 @@ test("only an Artifact Registry npm address is accepted", async () => {
     "https://us-west1-python.pkg.dev/example/packages/",
     "https://us-west1-npm.pkg.dev/example/packages/extra/",
     "https://us-west1-npm.pkg.dev.example.org/example/packages/",
-    "",
   ]) {
     assert.throws(() => parseRegistry(registry), /registry must be/);
   }
   assert.equal(parseRegistry(REGISTRY.slice(0, -1)).url, REGISTRY);
+  assert.throws(() => parseRegistry(""), /INTERNAL_NPM_REGISTRY to your own/);
 });
 
 test("a bad mode or scope is refused", async () => {

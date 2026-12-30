@@ -34,10 +34,18 @@ on:
         required: false
         type: string
         default: ""
+      # Your own Artifact Registry npm repository, and your own scope for internal
+      # releases, such as @your-org-internal. Empty: the Actions variables
+      # INTERNAL_NPM_REGISTRY and INTERNAL_NPM_SCOPE. With no registry an internal
+      # release fails; with no scope a package keeps its own.
       internal_registry_url:
         required: false
         type: string
-        default: "https://us-west1-npm.pkg.dev/agent-ix/internal-npm/"
+        default: ""
+      internal_scope:
+        required: false
+        type: string
+        default: ""
       dry_run:
         # With registry: internal. Signs in, checks access and packs only.
         required: false
@@ -64,12 +72,17 @@ jobs:
       # An unknown choice must fail, not skip both publish jobs and finish green.
       - name: Check the registry choice
         env:
+          INTERNAL_REGISTRY: ${{ inputs.internal_registry_url || vars.INTERNAL_NPM_REGISTRY }}
           REGISTRY: ${{ inputs.registry }}
           NPM_REGISTRY: ${{ inputs.npm_registry }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           case "$REGISTRY" in
-            internal) exit 0 ;;
+            internal)
+              if [ -z "$INTERNAL_REGISTRY" ]; then
+                echo "::error::No internal npm registry is set. Set the Actions variable INTERNAL_NPM_REGISTRY to your own registry's address, or pass internal_registry_url."; exit 1
+              fi
+              exit 0 ;;
             npmjs)
               if [ "${NPM_REGISTRY%/}" != "https://registry.npmjs.org" ]; then
                 echo "::error::registry: npmjs needs npm_registry: https://registry.npmjs.org"; exit 1
@@ -165,7 +178,8 @@ jobs:
       - uses: agent-ix/nodejs-actions/internal-npm/publish@main
         with:
           gcp-key: ${{ secrets.GCP_KEY }}
-          registry: ${{ inputs.internal_registry_url }}
+          registry: ${{ inputs.internal_registry_url || vars.INTERNAL_NPM_REGISTRY }}
+          scope: ${{ inputs.internal_scope || vars.INTERNAL_NPM_SCOPE }}
           version: ${{ steps.version.outputs.version }}
           layout: monorepo
           dry-run: ${{ inputs.dry_run }}
@@ -181,6 +195,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Refuse a package that is kept off public npm
+        if: inputs.registry == 'npmjs'
+        run: |
+          for file in package.json packages/*/package.json apps/*/package.json; do
+            [ -f "$file" ] || continue
+            REGISTRY=$(jq -r '.publishConfig.registry // ""' "$file")
+            if [ -n "$REGISTRY" ] && [ "${REGISTRY%/}" != "https://registry.npmjs.org" ]; then
+              echo "::error file=$file::publishConfig.registry keeps this package off public npm. To make it public, remove that line in a reviewed change."; exit 1
+            fi
+          done
+
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:

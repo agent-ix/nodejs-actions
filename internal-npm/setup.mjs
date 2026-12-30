@@ -21,6 +21,11 @@ const PERMISSION = {
 };
 
 export function parseRegistry(raw) {
+  if (!raw) {
+    throw new Error(
+      "No internal npm registry is set. Set the Actions variable INTERNAL_NPM_REGISTRY to your own registry's address, or pass internal_registry_url.",
+    );
+  }
   const match = /^https:\/\/([a-z0-9-]+)-npm\.pkg\.dev\/([a-z0-9-]+)\/([a-z0-9-]+)\/?$/.exec(raw ?? "");
   if (!match) {
     throw new Error(

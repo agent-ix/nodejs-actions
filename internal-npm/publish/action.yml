@@ -8,6 +8,10 @@ inputs:
   registry:
     description: "Artifact Registry npm repository URL, https://<location>-npm.pkg.dev/<project>/<repository>/"
     required: true
+  scope:
+    description: "Your own scope for internal releases, such as @your-org-internal. Empty: packages keep the scope in their package.json"
+    required: false
+    default: ""
   version:
     description: "Version to publish, X.Y.Z or X.Y.Z-prerelease"
     required: true
@@ -20,7 +24,7 @@ inputs:
     required: false
     default: "."
   tarball:
-    description: "An npm package file that is already built, published byte for byte in place of packing the checkout"
+    description: "An npm package file that is already built, published in place of packing the checkout. With scope, only its name changes"
     required: false
     default: ""
   dry-run:
@@ -36,7 +40,7 @@ runs:
         GCP_KEY: ${{ inputs.gcp-key }}
         MODE: publish
         REGISTRY: ${{ inputs.registry }}
-        SCOPE: "@agent-ix"
+        SCOPE: ${{ inputs.scope }}
         VERSION: ${{ inputs.version }}
         LAYOUT: ${{ inputs.layout }}
         DIRECTORY: ${{ inputs.directory }}

@@ -46,9 +46,10 @@ With `evidence_suite` set, the `test` job runs the `evidence-record` action afte
 the internal npm with the `GCP_KEY` secret, in a job that can't reach public npm;
 `npmjs` publishes to public npm; empty publishes to `npm_registry`, and fails when
 that is public npm. With `internal`, `dry_run` signs in, checks access and packs
-but publishes nothing. A
-version that is already on the internal npm fails; it is never bumped. A caller
-whose package is on public npm offers the choice, and a tag push goes internal:
+but publishes nothing. A version that is already on the internal npm fails; it is
+never bumped. Where internal releases go is set as described in
+[Internal npm settings](#internal-npm-settings). A caller whose package is on
+public npm offers the choice, and a tag push goes internal:
 
 ```yaml
     with:
@@ -137,7 +138,8 @@ Publishes a data-only Filament module, to the registry the caller chooses.
 |---|---|---|
 | `version` | the `vX.Y.Z` tag | Version to publish |
 | `registry` | `internal` | `internal` or `npmjs` |
-| `internal_registry_url` | `https://us-west1-npm.pkg.dev/agent-ix/internal-npm/` | Where internal releases go |
+| `internal_registry_url` | the variable `INTERNAL_NPM_REGISTRY` | Where internal releases go |
+| `internal_scope` | the variable `INTERNAL_NPM_SCOPE` | Scope that internal releases are published under |
 | `dry_run` | `false` | With `internal`: sign in, check access and pack, but publish nothing |
 
 **Secrets**: `GCP_KEY` for `internal`; `NPM_TOKEN` for a package's first `npmjs`
@@ -175,6 +177,50 @@ jobs:
     secrets:
       GCP_KEY: ${{ secrets.GCP_PYPI_KEY }}
 ```
+
+---
+
+## Internal npm settings
+
+The three release workflows read two GitHub Actions variables. Set them once for
+your organization, and **change both values to your own**:
+
+```bash
+gh variable set INTERNAL_NPM_REGISTRY --org YOUR-ORG --visibility all \
+  --body "https://LOCATION-npm.pkg.dev/YOUR-PROJECT/YOUR-REPOSITORY/"
+gh variable set INTERNAL_NPM_SCOPE --org YOUR-ORG --visibility all \
+  --body "@your-org-internal"
+```
+
+| Setting | Variable | Input that overrides it | When it isn't set |
+|---|---|---|---|
+| Registry | `INTERNAL_NPM_REGISTRY` | `internal_registry_url` | An internal release fails before it builds. It never falls back to public npm |
+| Scope | `INTERNAL_NPM_SCOPE` | `internal_scope` | The package keeps the scope in its `package.json` |
+
+npm resolves a scope from one registry, so packages that share a scope can't come
+from both the internal npm and public npm in one install. With an internal scope
+they don't share one. The package keeps its public name in its repository, and an
+internal release publishes it as `@your-org-internal/<name>`. Register that scope
+as an organization on npmjs.com too, so that nobody else can publish under it.
+
+**To install an internal release**, map the scope once in `~/.npmrc`, or in CI with
+[`internal-npm`](#internal-npm) in `read` mode, and depend on it through an alias:
+
+```ini
+@your-org-internal:registry=https://LOCATION-npm.pkg.dev/YOUR-PROJECT/YOUR-REPOSITORY/
+```
+
+```json
+"@your-org/thing": "npm:@your-org-internal/thing@1.2.0"
+```
+
+The alias installs to `node_modules/@your-org/thing`, so imports and paths stay as
+they are.
+
+**To keep a package off public npm**, set `publishConfig.registry` in its
+`package.json` to your internal registry. A release to `npmjs` then fails. **To make
+it public**, remove that line, release it with `npmjs`, and turn each alias back into
+a plain version.
 
 ---
 
@@ -228,7 +274,7 @@ account key; the key itself is never encoded, printed or written to disk. Run it
 after `npm ci`, unless the install itself needs the internal npm.
 
 Inputs: `gcp-key` (required, the secret itself), `registry` (required),
-`mode` (`read` or `publish`, default `read`), `scope` (default `@agent-ix`).
+`mode` (`read` or `publish`, default `read`), `scope` (required, your own).
 Output: `registry`, the checked URL.
 
 ### `internal-npm/publish`
@@ -237,7 +283,8 @@ Packs the package in the checkout, or with `layout: monorepo` every non-private
 files and reads each version back. The packages' own scripts run before the
 sign-in. Inputs: `gcp-key`, `registry` and `version` (required), `layout`
 (default `package`), `directory` (default the checkout root), `dry-run` (default
-`false`), and `tarball`, a file that is already built and ships as it is.
+`false`), `scope` (default empty: packages keep their own), and `tarball`, a file
+that is already built and ships as it is, apart from its name when `scope` is set.
 
 ### `image-metadata`, `test`, `eslint`, `prettier`, `publish`
 Used internally by `build-test-app.yml`. Pull a dev Docker image and run

@@ -52,7 +52,7 @@ const run = (root, fake, options = {}) =>
     registry: REGISTRY,
     dryRun: false,
     npm: fake.npm,
-    signIn: async () => fake.calls.push({ args: ["sign-in"] }),
+    signIn: async (scope) => fake.calls.push({ args: ["sign-in", scope] }),
     log: () => {},
     wait: async () => {},
     ...options,
@@ -150,4 +150,45 @@ test("a tarball that is already built ships as it is, at its own version only", 
   assert.equal(fake.publishes()[0].args[1], join(root, "ready.tgz"));
   await assert.rejects(run(root, fake, { tarball: "ready.tgz", version: "1.2.4" }), /holds version 1\.2\.3/);
   await assert.rejects(run(root, fake, { tarball: "missing.tgz" }), /readable npm package/);
+});
+
+test("an internal scope renames the package on the way out and nothing else", async () => {
+  const root = checkout({ "package.json": LIBRARY });
+  const fake = registry();
+  await run(root, fake, { scope: "@example-internal" });
+  assert.deepEqual([...fake.live], ["@example-internal/a@1.2.3"]);
+  assert.deepEqual(fake.calls.find(({ args }) => args[0] === "sign-in").args, ["sign-in", "@example-internal"]);
+  assert.ok(fake.publishes()[0].args.includes(`--@example-internal:registry=${REGISTRY}`));
+  await assert.rejects(run(checkout({ "package.json": LIBRARY }), registry(), { scope: "example" }), /look like @name/);
+});
+
+test("with an internal scope, workspace packages point at each other's internal names", () => {
+  const { name, dependencies } = releaseManifest(
+    { name: "@agent-ix/b", dependencies: { "@agent-ix/a": "workspace:^", "@agent-ix/public": "^2.0.0" } },
+    "3.1.0",
+    "@example-internal",
+  );
+  assert.equal(name, "@example-internal/b");
+  assert.deepEqual(dependencies, { "@agent-ix/a": "npm:@example-internal/a@^3.1.0", "@agent-ix/public": "^2.0.0" });
+});
+
+test("a ready tarball keeps every file when only its scope changes", async () => {
+  const root = checkout({ "package/package.json": { ...LIBRARY, version: "1.2.3" }, "package/data.json": { a: 1 } });
+  assert.equal(spawnSync("tar", ["-czf", "ready.tgz", "package"], { cwd: root }).status, 0);
+  const packed = [];
+  const fake = registry();
+  const npm = (args, options) => {
+    if (args[0] === "pack") {
+      assert.ok(args.includes("--ignore-scripts"));
+      packed.push(JSON.parse(readFileSync(join(options.cwd, "package.json"), "utf8")), JSON.parse(readFileSync(join(options.cwd, "data.json"), "utf8")));
+    }
+    return fake.npm(args, options);
+  };
+  await run(root, { ...fake, npm }, { tarball: "ready.tgz", scope: "@example-internal" });
+  assert.deepEqual(packed, [{ ...LIBRARY, version: "1.2.3", name: "@example-internal/a" }, { a: 1 }]);
+  assert.deepEqual([...fake.live], ["@example-internal/a@1.2.3"]);
+});
+
+test("a package with no scope of its own needs one", async () => {
+  await assert.rejects(run(checkout({ "package.json": { ...LIBRARY, name: "a" } }), registry()), /has no scope/);
 });

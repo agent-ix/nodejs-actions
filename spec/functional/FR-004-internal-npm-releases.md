@@ -45,6 +45,21 @@ and SHALL publish the packed file with scripts turned off.
 Where `tarball` is given, the composite action `internal-npm/publish` SHALL
 publish that file unchanged, and SHALL fail when its version isn't `version`.
 
+The internal registry and the internal scope SHALL come from the caller's
+`internal_registry_url` and `internal_scope`, or else from the Actions variables
+`INTERNAL_NPM_REGISTRY` and `INTERNAL_NPM_SCOPE`. The workflows SHALL hold no
+registry address or scope of any organization as a default.
+
+If no internal registry is set, then an internal release SHALL fail before it
+builds, with a message that names the setting.
+
+Where an internal scope is set, an internal release SHALL publish each package
+under that scope, and SHALL turn a `workspace:` range into an alias of the
+internal name. Where none is set, the package SHALL keep its own scope.
+
+If `publishConfig.registry` of a package names a registry other than public npm,
+then a release to `npmjs` SHALL fail.
+
 After an internal release, the workflow SHALL read the version back from the
 registry and fail when it is missing.
 
@@ -72,6 +87,9 @@ The composite action `internal-npm/publish` SHALL publish a prerelease under the
 | FR-004-AC-7 | A version already on the internal npm is refused, and a registry error isn't read as a missing version.    | Test         |
 | FR-004-AC-8 | A package's scripts run before the sign-in and never receive the internal registry.                        | Test         |
 | FR-004-AC-9 | No release workflow publishes to public npm unless `registry` is `npmjs`.                                  | Test         |
+| FR-004-AC-10 | With an internal scope, the published name and sign-in use it, and a ready tarball keeps every other file. | Test        |
+| FR-004-AC-11 | With no internal registry set, an internal release is refused and names the setting.                      | Test         |
+| FR-004-AC-12 | A package whose `publishConfig` names another registry is refused for `npmjs`.                             | Test         |
 
 ## Dependencies
 
