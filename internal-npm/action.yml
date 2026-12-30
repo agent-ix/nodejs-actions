@@ -1,0 +1,35 @@
+name: "Internal npm"
+description: "Signs npm in to the internal Artifact Registry npm repository with a short-lived token and points @agent-ix at it"
+
+inputs:
+  gcp-key:
+    description: "Google Cloud service account JSON key. Pass the secret itself, never an encoded copy."
+    required: true
+  mode:
+    description: "read (install packages) or publish"
+    required: false
+    default: "read"
+  registry:
+    description: "Artifact Registry npm repository URL, https://<location>-npm.pkg.dev/<project>/<repository>/"
+    required: true
+  scope:
+    description: "npm scope that resolves from the registry"
+    required: false
+    default: "@agent-ix"
+
+outputs:
+  registry:
+    description: "The registry URL, checked and ending in a slash"
+    value: ${{ steps.setup.outputs.registry }}
+
+runs:
+  using: "composite"
+  steps:
+    - id: setup
+      shell: bash
+      env:
+        GCP_KEY: ${{ inputs.gcp-key }}
+        MODE: ${{ inputs.mode }}
+        REGISTRY: ${{ inputs.registry }}
+        SCOPE: ${{ inputs.scope }}
+      run: node "$GITHUB_ACTION_PATH/setup.mjs"

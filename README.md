@@ -110,6 +110,57 @@ jobs:
 
 ---
 
+## `release-npm-module.yml` — Filament module releases
+
+Publishes a data-only Filament module, to the registry the caller chooses.
+
+**Inputs**:
+
+| Name | Default | Value |
+|---|---|---|
+| `version` | the `vX.Y.Z` tag | Version to publish |
+| `registry` | `npmjs` | `internal` or `npmjs`. Pass it always: the default becomes `internal` once every caller does |
+| `internal_registry_url` | `https://us-west1-npm.pkg.dev/agent-ix/internal-npm/` | Where internal releases go |
+| `dry_run` | `false` | With `internal`: sign in, check access and pack, but publish nothing |
+
+**Secrets**: `GCP_KEY` for `internal`; `NPM_TOKEN` for a package's first `npmjs`
+release only.
+
+```yaml
+name: Release npm
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish; defaults to the vX.Y.Z tag it runs from"
+        required: false
+      registry:
+        description: "npmjs is public and can't be undone"
+        type: choice
+        options: [internal, npmjs]
+        default: internal
+      dry_run:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write # used by the npmjs job only
+
+jobs:
+  publish:
+    uses: agent-ix/nodejs-actions/.github/workflows/release-npm-module.yml@main
+    with:
+      version: ${{ inputs.version }}
+      registry: ${{ inputs.registry }}
+      dry_run: ${{ inputs.dry_run }}
+    secrets:
+      GCP_KEY: ${{ secrets.GCP_PYPI_KEY }}
+```
+
+---
+
 ## `release-native-declarations.yml` — module native packages
 
 Builds and checks the Rust, TypeScript and Python declaration packages of one
@@ -152,6 +203,16 @@ an auth token. Used by `build-test.yml` jobs before `make install`.
 
 Inputs: `npm_registry` (default `https://npm.pkg.github.com`),
 `npm_registry_token` (required).
+
+### `internal-npm`
+Signs npm in to an Artifact Registry npm repository and points a scope at it, in
+the runner user's `~/.npmrc`. It makes an hour-long token from the service
+account key; the key itself is never encoded, printed or written to disk. Run it
+after `npm ci`, unless the install itself needs the internal npm.
+
+Inputs: `gcp-key` (required, the secret itself), `registry` (required),
+`mode` (`read` or `publish`, default `read`), `scope` (default `@agent-ix`).
+Output: `registry`, the checked URL.
 
 ### `image-metadata`, `test`, `eslint`, `prettier`, `publish`
 Used internally by `build-test-app.yml`. Pull a dev Docker image and run
