@@ -41,6 +41,10 @@ Four things must all hold. Any one of them missing breaks the publish:
 - **`provenance=false`** in the npmrc. Every publish proven to work sets it. Turning
   provenance on is a separate, deliberate change — not a cleanup.
 
+`release-npm-module.yml` stages on public npm (`npm stage publish`, npm >= 11.15.0): a
+maintainer approves each version with two-factor authentication on npmjs.com. Its
+packages' Trusted Publishers allow staging only.
+
 Failure signature when the contract is broken: `npm error 404 Not Found - PUT` against
 a package that plainly exists. That is npm rejecting an unauthorized write, not a
 missing package.

@@ -59,6 +59,9 @@ The composite action `internal-npm/publish` SHALL publish a prerelease under the
 
 `registry` in `release-npm-module.yml` SHALL default to `internal`.
 
+Where `registry` is `npmjs`, `release-npm-module.yml` SHALL stage the version
+for a maintainer's approval and SHALL NOT publish it directly.
+
 ## Acceptance Criteria
 
 | ID          | Criteria                                                                                                     | Verification |
@@ -72,6 +75,7 @@ The composite action `internal-npm/publish` SHALL publish a prerelease under the
 | FR-004-AC-7 | A version already on the internal npm is refused, and a registry error isn't read as a missing version.    | Test         |
 | FR-004-AC-8 | A package's scripts run before the sign-in and never receive the internal registry.                        | Test         |
 | FR-004-AC-9 | No release workflow publishes to public npm unless `registry` is `npmjs`.                                  | Test         |
+| FR-004-AC-10 | The public job of `release-npm-module.yml` stages with `npm stage publish` and runs no direct `npm publish`. | Test         |
 
 ## Dependencies
 

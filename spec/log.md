@@ -7,6 +7,9 @@ description: "Chronological log of structural changes to this bundle."
 
 ## History
 
+* **2026-12-31** — [FR-004](./functional/FR-004-internal-npm-releases.md): a
+  public release from `release-npm-module.yml` is staged for approval (AC-10).
+
 * **2026-12-29** — Added [FR-004](./functional/FR-004-internal-npm-releases.md):
   the `internal-npm` action and the `registry` choice of
   `release-npm-module.yml`, `release.yml` and `release-monorepo.yml`.
