@@ -158,8 +158,9 @@ jobs:
         if: steps.staging-helper.outputs.required == 'true'
         uses: dtolnay/rust-toolchain@7b25afce168f9439cf99dd4cfba0408820bf4d63 # v1.98.1
 
-      # setup-node ships npm 10.x, which cannot do Trusted Publishing at all.
-      - name: Upgrade npm for Trusted Publishing
+      # setup-node ships npm 10.x, which can do neither Trusted nor staged
+      # publishing (`npm stage publish` needs >= 11.15.0).
+      - name: Upgrade npm for Trusted and staged publishing
         run: npm install -g npm@latest
 
       - name: Resolve version
@@ -173,7 +174,7 @@ jobs:
       - name: Set package.json version
         run: npm version --no-git-tag-version --allow-same-version "${{ steps.ver.outputs.version }}"
 
-      # Route @agent-ix at public npm with no auth token, so `npm publish`
+      # Route @agent-ix at public npm with no auth token, so `npm stage publish`
       # performs the tokenless OIDC token exchange. Written to $HOME so nothing
       # is left in the caller's working tree.
       - name: Configure npm for public npm
@@ -181,11 +182,13 @@ jobs:
         # provenance attestations; leaving it on fails the publish.
         run: printf 'registry=https://registry.npmjs.org/\n@agent-ix:registry=https://registry.npmjs.org/\nprovenance=false\n' > "$HOME/.npmrc"
 
-      - name: Publish to npm
+      # Stages only: the version is not public until a maintainer approves it
+      # with two-factor authentication on npmjs.com.
+      - name: Stage on npm
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           if [ -n "$NODE_AUTH_TOKEN" ]; then
             echo "//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}" >> "$HOME/.npmrc"
           fi
-          npm publish --access public --registry=https://registry.npmjs.org/
+          npm stage publish --access public --registry=https://registry.npmjs.org/

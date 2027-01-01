@@ -53,3 +53,11 @@ test("public npm is never the default", () => {
     assert.equal(check("public", "https://registry.npmjs.org"), 1);
   }
 });
+
+// FR-004-AC-10
+test("a public module release is staged, never published directly", () => {
+  const job = jobsOf("release-npm-module.yml").publish;
+  const commands = job.split("\n").filter((line) => !line.trim().startsWith("#"));
+  assert.ok(commands.some((line) => /^\s*npm stage publish --access public /.test(line)));
+  assert.ok(!commands.some((line) => /\bnpm publish\b/.test(line)));
+});

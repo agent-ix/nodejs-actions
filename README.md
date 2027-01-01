@@ -140,6 +140,9 @@ Publishes a data-only Filament module, to the registry the caller chooses.
 | `internal_registry_url` | `https://us-west1-npm.pkg.dev/agent-ix/internal-npm/` | Where internal releases go |
 | `dry_run` | `false` | With `internal`: sign in, check access and pack, but publish nothing |
 
+A `npmjs` release is staged, not published. A maintainer of the package approves it on
+npmjs.com with two-factor authentication.
+
 **Secrets**: `GCP_KEY` for `internal`; `NPM_TOKEN` for a package's first `npmjs`
 release only.
 
